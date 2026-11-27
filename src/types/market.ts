@@ -14,9 +14,9 @@ export interface MarketIndexItem {
   region: 'KR' | 'US';
   exchange: string;
   unit: string;
-  price: number;
-  change: number;
-  changePercent: number;
+  price: number | null;
+  change: number | null;
+  changePercent: number | null;
   dayHigh: number | null;
   dayLow: number | null;
   prevClose: number | null;
@@ -29,10 +29,10 @@ export interface BondYieldItem {
   symbol: string;
   name: string;
   maturity: string;
-  yield: number;
-  change: number;
-  changeBp: number;
-  changePercent: number;
+  yield: number | null;
+  change: number | null;
+  changeBp: number | null;
+  changePercent: number | null;
   marketTime: string;
   series: TimeSeriesPoint[];
 }
@@ -42,9 +42,9 @@ export interface ExchangeRateData {
   nameKo: string;
   sourceName: string;
   degreeCount: number | null;
-  rate: number;
-  change: number;
-  changePercent: number;
+  rate: number | null;
+  change: number | null;
+  changePercent: number | null;
   marketTime: string;
   series: TimeSeriesPoint[];
 }
@@ -59,11 +59,12 @@ export interface NewsHeadlineItem {
 
 export interface BriefingPayload {
   fetchedAt: string;
+  updatedAtLabel: string;
   briefingDateLabel: string;
   indices: MarketIndexItem[];
   bonds: {
     items: BondYieldItem[];
-    spreadBp: number;
+    spreadBp: number | null;
   };
   fx: ExchangeRateData;
   news: NewsHeadlineItem[];

@@ -28,14 +28,18 @@ function MiniSparkline({
   strokeColor: string;
 }) {
   if (values.length < 2) {
-    return <div className="h-10 w-full" aria-hidden="true" />;
+    return (
+      <div className="h-10 w-full flex items-center text-[11px] text-stone-400">
+        시계열 데이터 없음
+      </div>
+    );
   }
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const range = max - min || 1;
+  const range = max - min || Math.max(1, max * 0.01);
   const width = 160;
   const height = 40;
-  const padY = 4;
+  const padY = 5;
 
   const points = values
     .map((v, i) => {
@@ -92,43 +96,45 @@ export function MajorIndicesSection({
 
   const chartStats = useMemo(() => {
     if (chartSeries.length === 0) {
-      return { min: 0, max: 0, periodReturnPct: 0 };
+      return { min: 0, max: 0, yMin: 0, yMax: 1, periodReturnPct: 0 };
     }
     const vals = chartSeries.map((p) => p.value);
     const min = Math.min(...vals);
     const max = Math.max(...vals);
+    const span = max - min || Math.max(1, max * 0.01);
+    const yPad = span * 0.12;
     const first = vals[0];
     const last = vals[vals.length - 1];
     const periodReturnPct = first !== 0 ? ((last - first) / first) * 100 : 0;
-    return { min, max, periodReturnPct };
+    return { min, max, yMin: min - yPad, yMax: max + yPad, periodReturnPct };
   }, [chartSeries]);
 
   const svgWidth = 860;
   const svgHeight = 250;
-  const padLeft = 14;
-  const padRight = 14;
+  const padLeft = 18;
+  const padRight = 18;
   const padTop = 20;
   const padBottom = 32;
   const plotW = svgWidth - padLeft - padRight;
   const plotH = svgHeight - padTop - padBottom;
 
-  const activeDirection = activeIndex ? getDirection(activeIndex.change) : 'flat';
+  const activeDirection =
+    activeIndex && activeIndex.change !== null
+      ? getDirection(activeIndex.change)
+      : 'flat';
   const activeStyle = getDirectionStyles(activeDirection);
 
   const coords = useMemo(() => {
     if (chartSeries.length === 0) return [];
-    const vals = chartSeries.map((p) => p.value);
-    const min = Math.min(...vals);
-    const max = Math.max(...vals);
-    const range = max - min || Math.max(1, max * 0.01);
+    const range = chartStats.yMax - chartStats.yMin || 1;
     const denom = Math.max(1, chartSeries.length - 1);
 
     return chartSeries.map((pt, idx) => {
       const x = padLeft + (idx / denom) * plotW;
-      const y = padTop + plotH - ((pt.value - min) / range) * plotH;
+      const y = padTop + plotH - ((pt.value - chartStats.yMin) / range) * plotH;
       return { x, y, ...pt };
     });
-  }, [chartSeries, plotH, plotW]);
+  }, [chartSeries, chartStats.yMax, chartStats.yMin, plotH, plotW]);
 
   const linePath = coords
     .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
@@ -166,7 +172,8 @@ export function MajorIndicesSection({
         } gap-4`}
       >
         {filteredIndices.map((item) => {
-          const dir = getDirection(item.change);
+          const hasPrice = item.price !== null;
+          const dir = item.change !== null ? getDirection(item.change) : 'flat';
           const style = getDirectionStyles(dir);
           const isSelected = activeIndex?.id === item.id;
           const sliced = sliceSeriesByTimeframe(item.series, timeframe).map((s) => s.value);
@@ -191,7 +198,7 @@ export function MajorIndicesSection({
                   {item.region === 'KR' ? '한국' : '미국'} · {item.name}
                 </span>
                 <span className="text-[11px] font-mono text-stone-400 tabular-nums">
-                  {item.marketTime || item.exchange}
+                  {item.exchange.split('·')[0].trim()}
                 </span>
               </div>
 
@@ -201,23 +208,50 @@ export function MajorIndicesSection({
                 </span>
               </div>
 
-              <div className="mt-3 font-mono text-2xl font-semibold tracking-tight text-[#1C1917] tabular-nums">
-                {formatNumber(item.price, 2)}
-              </div>
+              {hasPrice && item.price !== null ? (
+                <>
+                  <div className="mt-3 font-mono text-2xl font-semibold tracking-tight text-[#1C1917] tabular-nums">
+                    {formatNumber(item.price, 2)}
+                  </div>
 
-              <div className={`mt-1 flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${style.text}`}>
-                <span aria-hidden="true">{style.arrow}</span>
-                <span>{formatSignedNumber(item.change, 2)}</span>
-                <span>({formatSignedPercent(item.changePercent, 2)})</span>
-                <span className="sr-only">{style.label}</span>
-              </div>
+                  {item.change !== null && item.changePercent !== null ? (
+                    <div
+                      className={`mt-1 flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${style.text}`}
+                    >
+                      <span aria-hidden="true">{style.arrow}</span>
+                      <span>{formatSignedNumber(item.change, 2)}</span>
+                      <span>({formatSignedPercent(item.changePercent, 2)})</span>
+                      <span className="sr-only">{style.label}</span>
+                    </div>
+                  ) : (
+                    <div className="mt-1 font-mono text-xs text-stone-400">변동 정보 없음</div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mt-3 font-mono text-2xl font-semibold tracking-tight text-stone-400 tabular-nums">
+                    —
+                  </div>
+                  <div className="mt-1 text-xs text-stone-500">데이터 없음 (#N/A)</div>
+                </>
+              )}
 
               <div className="mt-4 pt-3 border-t border-[#F0EDE6]">
                 <MiniSparkline values={sliced} strokeColor={style.stroke} />
-                {item.dayLow !== null && item.dayHigh !== null && (
+                {item.dayLow !== null && item.dayHigh !== null ? (
                   <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-stone-500 tabular-nums">
                     <span>저 {formatNumber(item.dayLow, 2)}</span>
                     <span>고 {formatNumber(item.dayHigh, 2)}</span>
+                  </div>
+                ) : item.prevClose !== null ? (
+                  <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-stone-500 tabular-nums">
+                    <span>전일 종가</span>
+                    <span>{formatNumber(item.prevClose, 2)}</span>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-stone-400">
+                    <span>전일 종가</span>
+                    <span>—</span>
                   </div>
                 )}
               </div>
@@ -233,7 +267,7 @@ export function MajorIndicesSection({
               <div className="flex items-center gap-2 text-xs text-stone-500">
                 <span>{activeIndex.exchange}</span>
                 <span aria-hidden="true">·</span>
-                <span>{timeframeLabel} 일별 종가 추이</span>
+                <span>{timeframeLabel} 기준 추이</span>
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-3">
                 <h3 className="font-serif text-xl font-bold text-[#1C1917]">
@@ -252,30 +286,32 @@ export function MajorIndicesSection({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6 text-xs font-mono tabular-nums">
-              <div>
-                <span className="text-stone-500 block font-sans">구간 최고</span>
-                <span className="text-sm font-semibold text-[#1C1917]">
-                  {formatNumber(chartStats.max, 2)}
-                </span>
+            {coords.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-6 text-xs font-mono tabular-nums">
+                <div>
+                  <span className="text-stone-500 block font-sans">전일 대비 최고</span>
+                  <span className="text-sm font-semibold text-[#1C1917]">
+                    {formatNumber(chartStats.max, 2)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-500 block font-sans">전일 대비 최저</span>
+                  <span className="text-sm font-semibold text-[#1C1917]">
+                    {formatNumber(chartStats.min, 2)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-500 block font-sans">등락률</span>
+                  <span
+                    className={`text-sm font-semibold ${
+                      getDirectionStyles(getDirection(chartStats.periodReturnPct)).text
+                    }`}
+                  >
+                    {formatSignedPercent(chartStats.periodReturnPct, 2)}
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="text-stone-500 block font-sans">구간 최저</span>
-                <span className="text-sm font-semibold text-[#1C1917]">
-                  {formatNumber(chartStats.min, 2)}
-                </span>
-              </div>
-              <div>
-                <span className="text-stone-500 block font-sans">구간 변동률</span>
-                <span
-                  className={`text-sm font-semibold ${
-                    getDirectionStyles(getDirection(chartStats.periodReturnPct)).text
-                  }`}
-                >
-                  {formatSignedPercent(chartStats.periodReturnPct, 2)}
-                </span>
-              </div>
-            </div>
+            )}
           </div>
 
           <div className="mt-5">
@@ -311,7 +347,7 @@ export function MajorIndicesSection({
                 {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
                   const y = padTop + plotH * ratio;
                   const val =
-                    chartStats.max - (chartStats.max - chartStats.min) * ratio;
+                    chartStats.yMax - (chartStats.yMax - chartStats.yMin) * ratio;
                   return (
                     <g key={ratio}>
                       <line
@@ -344,6 +380,18 @@ export function MajorIndicesSection({
                   strokeLinejoin="round"
                 />
 
+                {coords.map((pt) => (
+                  <circle
+                    key={pt.date}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="3.2"
+                    fill="#FFFFFF"
+                    stroke={activeStyle.stroke}
+                    strokeWidth="1.8"
+                  />
+                ))}
+
                 {inspectedPoint && (
                   <g>
                     <line
@@ -357,10 +405,10 @@ export function MajorIndicesSection({
                     <circle
                       cx={inspectedPoint.x}
                       cy={inspectedPoint.y}
-                      r="4.5"
+                      r="5"
                       fill="#FFFFFF"
                       stroke={activeStyle.stroke}
-                      strokeWidth="2.2"
+                      strokeWidth="2.4"
                     />
                   </g>
                 )}
@@ -370,12 +418,14 @@ export function MajorIndicesSection({
                     const step = Math.max(1, Math.floor(coords.length / 6));
                     return idx === 0 || idx === coords.length - 1 || idx % step === 0;
                   })
-                  .map((pt) => (
+                  .map((pt, idx, arr) => (
                     <text
-                      key={pt.date}
+                      key={`${pt.date}-${idx}`}
                       x={pt.x}
                       y={svgHeight - 8}
-                      textAnchor="middle"
+                      textAnchor={
+                        idx === 0 ? 'start' : idx === arr.length - 1 ? 'end' : 'middle'
+                      }
                       className="fill-stone-400 text-[10px] font-mono tabular-nums"
                     >
                       {formatShortDate(pt.date)}
@@ -383,8 +433,11 @@ export function MajorIndicesSection({
                   ))}
               </svg>
             ) : (
-              <div className="h-56 flex items-center justify-center text-sm text-stone-500">
-                차트 시계열 데이터를 불러오는 중입니다.
+              <div className="h-56 flex flex-col items-center justify-center text-center text-sm text-stone-500">
+                <p>현재 {activeIndex.nameKo} 지수 데이터를 수신하지 못했습니다 (#N/A).</p>
+                <p className="mt-1 text-xs text-stone-400">
+                  구글 시트에 수치가 반영되면 전일 대비 추이 차트가 자동으로 표시됩니다.
+                </p>
               </div>
             )}
           </div>

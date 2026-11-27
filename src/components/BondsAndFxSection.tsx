@@ -17,7 +17,7 @@ import {
 interface BondsAndFxSectionProps {
   bonds: {
     items: BondYieldItem[];
-    spreadBp: number;
+    spreadBp: number | null;
   };
   fx: ExchangeRateData;
   timeframe: ChartTimeframe;
@@ -28,7 +28,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
   const [hoverFxIdx, setHoverFxIdx] = useState<number | null>(null);
   const [usdInput, setUsdInput] = useState<string>('1000');
   const [krwInput, setKrwInput] = useState<string>(() =>
-    String(Math.round(1000 * fx.rate)),
+    fx.rate !== null ? String(Math.round(1000 * fx.rate)) : '',
   );
   const [lastEdited, setLastEdited] = useState<'USD' | 'KRW'>('USD');
 
@@ -61,8 +61,8 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
 
   const bondW = 540;
   const bondH = 210;
-  const bPadL = 12;
-  const bPadR = 46;
+  const bPadL = 16;
+  const bPadR = 48;
   const bPadT = 16;
   const bPadB = 28;
   const bPlotW = bondW - bPadL - bPadR;
@@ -90,28 +90,35 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
     [fx.series, timeframe],
   );
   const fxStats = useMemo(() => {
-    if (fxSeries.length === 0) return { min: fx.rate - 20, max: fx.rate + 20 };
+    if (fxSeries.length === 0) {
+      const base = fx.rate ?? 1350;
+      return { min: base - 10, max: base + 10, yMin: base - 12, yMax: base + 12 };
+    }
     const vals = fxSeries.map((s) => s.value);
-    return { min: Math.min(...vals), max: Math.max(...vals) };
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const span = max - min || 1;
+    const yPad = span * 0.15;
+    return { min, max, yMin: min - yPad, yMax: max + yPad };
   }, [fxSeries, fx.rate]);
 
   const fxW = 420;
   const fxH = 148;
-  const fPadL = 8;
-  const fPadR = 48;
-  const fPadT = 12;
+  const fPadL = 12;
+  const fPadR = 52;
+  const fPadT = 14;
   const fPadB = 24;
   const fPlotW = fxW - fPadL - fPadR;
   const fPlotH = fxH - fPadT - fPadB;
 
   const fxCoords = useMemo(() => {
     if (fxSeries.length === 0) return [];
-    const range = fxStats.max - fxStats.min || 1;
+    const range = fxStats.yMax - fxStats.yMin || 1;
     const denom = Math.max(1, fxSeries.length - 1);
     return fxSeries.map((pt, idx) => ({
       ...pt,
       x: fPadL + (idx / denom) * fPlotW,
-      y: fPadT + fPlotH - ((pt.value - fxStats.min) / range) * fPlotH,
+      y: fPadT + fPlotH - ((pt.value - fxStats.yMin) / range) * fPlotH,
     }));
   }, [fxSeries, fxStats, fPlotH, fPlotW]);
 
@@ -120,7 +127,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
       ? fxCoords[hoverFxIdx]
       : fxCoords[fxCoords.length - 1];
 
-  const fxDir = getDirection(fx.change);
+  const fxDir = fx.change !== null ? getDirection(fx.change) : 'flat';
   const fxStyle = getDirectionStyles(fxDir);
 
   const displayedUsd =
@@ -128,7 +135,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
       ? usdInput
       : (() => {
           const parsed = Number(krwInput.replace(/,/g, ''));
-          if (!Number.isFinite(parsed) || fx.rate <= 0) return '';
+          if (!Number.isFinite(parsed) || fx.rate === null || fx.rate <= 0) return '';
           return (parsed / fx.rate).toFixed(2);
         })();
 
@@ -137,7 +144,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
       ? krwInput
       : (() => {
           const parsed = Number(usdInput.replace(/,/g, ''));
-          if (!Number.isFinite(parsed)) return '';
+          if (!Number.isFinite(parsed) || fx.rate === null) return '';
           return Math.round(parsed * fx.rate).toLocaleString('ko-KR');
         })();
 
@@ -154,6 +161,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
   };
 
   const rangePositionPct = useMemo(() => {
+    if (fx.rate === null) return 50;
     const span = fxStats.max - fxStats.min;
     if (span <= 0) return 50;
     const clamped = Math.min(Math.max((fx.rate - fxStats.min) / span, 0), 1);
@@ -181,14 +189,14 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
               <div className="text-xs font-mono text-stone-500 tabular-nums">
                 30Y–10Y 스프레드{' '}
                 <span className="font-semibold text-[#1C1917]">
-                  {formatSignedNumber(bonds.spreadBp, 1)}bp
+                  {bonds.spreadBp !== null ? `${formatSignedNumber(bonds.spreadBp, 1)}bp` : '—'}
                 </span>
               </div>
             </div>
 
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-6">
               {[us10y, us30y].filter(Boolean).map((bond) => {
-                const dir = getDirection(bond.change);
+                const dir = bond.change !== null ? getDirection(bond.change) : 'flat';
                 const style = getDirectionStyles(dir);
                 const is10Y = bond.id === 'US10Y';
                 return (
@@ -206,21 +214,39 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{bond.id === 'US10Y' ? '10Y' : '30Y'}</span>
                     </div>
-                    <div className="mt-2 font-mono text-3xl font-semibold text-[#1C1917] tabular-nums">
-                      {bond.yield.toFixed(3)}
-                      <span className="text-lg font-medium text-stone-500 ml-0.5">%</span>
-                    </div>
-                    <div className={`mt-1 flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${style.text}`}>
-                      <span aria-hidden="true">{style.arrow}</span>
-                      <span>
-                        {bond.change > 0 ? '+' : ''}
-                        {bond.change.toFixed(3)}%p
-                      </span>
-                      <span className="text-stone-400">
-                        ({bond.changeBp > 0 ? '+' : ''}
-                        {bond.changeBp.toFixed(1)}bp)
-                      </span>
-                    </div>
+
+                    {bond.yield !== null ? (
+                      <>
+                        <div className="mt-2 font-mono text-3xl font-semibold text-[#1C1917] tabular-nums">
+                          {bond.yield.toFixed(2)}
+                          <span className="text-lg font-medium text-stone-500 ml-0.5">%</span>
+                        </div>
+                        {bond.change !== null && bond.changeBp !== null ? (
+                          <div
+                            className={`mt-1 flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${style.text}`}
+                          >
+                            <span aria-hidden="true">{style.arrow}</span>
+                            <span>
+                              {bond.change > 0 ? '+' : ''}
+                              {bond.change.toFixed(2)}%p
+                            </span>
+                            <span className="text-stone-400">
+                              ({bond.changeBp > 0 ? '+' : ''}
+                              {bond.changeBp.toFixed(1)}bp)
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="mt-1 font-mono text-xs text-stone-400">변동 정보 없음</div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="mt-2 font-mono text-3xl font-semibold text-stone-400 tabular-nums">
+                          —
+                        </div>
+                        <div className="mt-1 text-xs text-stone-500">데이터 없음 (#N/A)</div>
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -242,8 +268,8 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
               {inspectedBond && (
                 <div className="font-mono text-stone-600 tabular-nums">
                   {inspectedBond.date} · 10Y{' '}
-                  <strong className="text-[#14213D]">{inspectedBond.y10.toFixed(3)}%</strong> · 30Y{' '}
-                  <strong className="text-[#9A3412]">{inspectedBond.y30.toFixed(3)}%</strong>
+                  <strong className="text-[#14213D]">{inspectedBond.y10.toFixed(2)}%</strong> · 30Y{' '}
+                  <strong className="text-[#9A3412]">{inspectedBond.y30.toFixed(2)}%</strong>
                 </div>
               )}
             </div>
@@ -323,6 +349,27 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                   strokeLinejoin="round"
                 />
 
+                {bondCoords.map((pt) => (
+                  <g key={pt.date}>
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y30Pos}
+                      r="3"
+                      fill="#FFFFFF"
+                      stroke="#9A3412"
+                      strokeWidth="1.8"
+                    />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y10Pos}
+                      r="3"
+                      fill="#FFFFFF"
+                      stroke="#14213D"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                ))}
+
                 {inspectedBond && (
                   <g>
                     <line
@@ -336,18 +383,18 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                     <circle
                       cx={inspectedBond.x}
                       cy={inspectedBond.y30Pos}
-                      r="3.8"
+                      r="4.2"
                       fill="#FFFFFF"
                       stroke="#9A3412"
-                      strokeWidth="2"
+                      strokeWidth="2.2"
                     />
                     <circle
                       cx={inspectedBond.x}
                       cy={inspectedBond.y10Pos}
-                      r="3.8"
+                      r="4.2"
                       fill="#FFFFFF"
                       stroke="#14213D"
-                      strokeWidth="2"
+                      strokeWidth="2.2"
                     />
                   </g>
                 )}
@@ -357,12 +404,14 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                     const step = Math.max(1, Math.floor(bondCoords.length / 5));
                     return idx === 0 || idx === bondCoords.length - 1 || idx % step === 0;
                   })
-                  .map((pt) => (
+                  .map((pt, idx, arr) => (
                     <text
-                      key={pt.date}
+                      key={`${pt.date}-${idx}`}
                       x={pt.x}
                       y={bondH - 6}
-                      textAnchor="middle"
+                      textAnchor={
+                        idx === 0 ? 'start' : idx === arr.length - 1 ? 'end' : 'middle'
+                      }
                       className="fill-stone-400 text-[10px] font-mono tabular-nums"
                     >
                       {formatShortDate(pt.date)}
@@ -371,7 +420,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
               </svg>
             ) : (
               <div className="h-44 flex items-center justify-center text-xs text-stone-500">
-                국채 금리 추이 데이터를 불러오는 중입니다.
+                국채 금리 추이 데이터를 표시할 수 없습니다.
               </div>
             )}
           </div>
@@ -399,24 +448,38 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
             </div>
 
             <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2">
-              <div className="font-mono text-3xl sm:text-4xl font-semibold text-[#1C1917] tabular-nums">
-                {formatNumber(fx.rate, 2)}
-                <span className="text-lg font-medium text-stone-500 ml-1">원</span>
-              </div>
-              <div className={`flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${fxStyle.text}`}>
-                <span aria-hidden="true">{fxStyle.arrow}</span>
-                <span>{formatSignedNumber(fx.change, 2)}원</span>
-                <span>
-                  ({fx.changePercent > 0 ? '+' : ''}
-                  {fx.changePercent.toFixed(2)}%)
-                </span>
-              </div>
+              {fx.rate !== null ? (
+                <>
+                  <div className="font-mono text-3xl sm:text-4xl font-semibold text-[#1C1917] tabular-nums">
+                    {formatNumber(fx.rate, 2)}
+                    <span className="text-lg font-medium text-stone-500 ml-1">원</span>
+                  </div>
+                  {fx.change !== null && fx.changePercent !== null ? (
+                    <div
+                      className={`flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${fxStyle.text}`}
+                    >
+                      <span aria-hidden="true">{fxStyle.arrow}</span>
+                      <span>{formatSignedNumber(fx.change, 2)}원</span>
+                      <span>
+                        ({fx.changePercent > 0 ? '+' : ''}
+                        {fx.changePercent.toFixed(2)}%)
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="font-mono text-xs text-stone-400">변동 정보 없음</div>
+                  )}
+                </>
+              ) : (
+                <div className="font-mono text-3xl font-semibold text-stone-400">
+                  데이터 없음 (#N/A)
+                </div>
+              )}
             </div>
 
             <div className="mt-4">
               <div className="flex items-center justify-between text-[11px] font-mono text-stone-500 tabular-nums mb-1.5">
-                <span>구간 최저 {formatNumber(fxStats.min, 2)}</span>
-                <span>구간 최고 {formatNumber(fxStats.max, 2)}</span>
+                <span>전일 대비 최저 {formatNumber(fxStats.min, 2)}</span>
+                <span>최고 {formatNumber(fxStats.max, 2)}</span>
               </div>
               <div className="relative h-1.5 w-full bg-[#EFECE6] rounded-full">
                 <div
@@ -436,7 +499,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                   </span>
                 )}
               </div>
-              {fxCoords.length >= 2 && (
+              {fxCoords.length >= 2 ? (
                 <svg
                   viewBox={`0 0 ${fxW} ${fxH}`}
                   className="w-full h-36 select-none"
@@ -460,7 +523,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                 >
                   {[0, 0.5, 1].map((ratio) => {
                     const y = fPadT + fPlotH * ratio;
-                    const val = fxStats.max - (fxStats.max - fxStats.min) * ratio;
+                    const val = fxStats.yMax - (fxStats.yMax - fxStats.yMin) * ratio;
                     return (
                       <g key={ratio}>
                         <line
@@ -495,14 +558,25 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
+                  {fxCoords.map((pt) => (
+                    <circle
+                      key={pt.date}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="3"
+                      fill="#FFFFFF"
+                      stroke={fxStyle.stroke}
+                      strokeWidth="1.8"
+                    />
+                  ))}
                   {inspectedFx && (
                     <circle
                       cx={inspectedFx.x}
                       cy={inspectedFx.y}
-                      r="3.5"
+                      r="4"
                       fill="#FFFFFF"
                       stroke={fxStyle.stroke}
-                      strokeWidth="2"
+                      strokeWidth="2.2"
                     />
                   )}
                   {fxCoords
@@ -510,18 +584,24 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                       const step = Math.max(1, Math.floor(fxCoords.length / 4));
                       return idx === 0 || idx === fxCoords.length - 1 || idx % step === 0;
                     })
-                    .map((pt) => (
+                    .map((pt, idx, arr) => (
                       <text
-                        key={pt.date}
+                        key={`${pt.date}-${idx}`}
                         x={pt.x}
                         y={fxH - 4}
-                        textAnchor="middle"
+                        textAnchor={
+                          idx === 0 ? 'start' : idx === arr.length - 1 ? 'end' : 'middle'
+                        }
                         className="fill-stone-400 text-[10px] font-mono tabular-nums"
                       >
                         {formatShortDate(pt.date)}
                       </text>
                     ))}
                 </svg>
+              ) : (
+                <div className="h-36 flex items-center justify-center text-xs text-stone-500">
+                  환율 추이 데이터를 표시할 수 없습니다.
+                </div>
               )}
             </div>
           </div>
@@ -530,7 +610,7 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-medium text-stone-700">실시간 환율 계산기</span>
               <span className="text-[11px] font-mono text-stone-400 tabular-nums">
-                1 USD = {formatNumber(fx.rate, 2)} KRW
+                {fx.rate !== null ? `1 USD = ${formatNumber(fx.rate, 2)} KRW` : '환율 대기'}
               </span>
             </div>
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -541,9 +621,10 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                     type="text"
                     inputMode="decimal"
                     value={displayedUsd}
+                    disabled={fx.rate === null}
                     onChange={(e) => handleUsdChange(e.target.value)}
                     aria-label="달러 금액"
-                    className="w-full bg-transparent text-sm font-mono font-medium text-[#1C1917] tabular-nums focus:outline-none"
+                    className="w-full bg-transparent text-sm font-mono font-medium text-[#1C1917] tabular-nums focus:outline-none disabled:opacity-50"
                   />
                   <span className="text-xs font-mono text-stone-500 ml-1.5 shrink-0">USD</span>
                 </div>
@@ -556,9 +637,10 @@ export function BondsAndFxSection({ bonds, fx, timeframe }: BondsAndFxSectionPro
                     type="text"
                     inputMode="numeric"
                     value={displayedKrw}
+                    disabled={fx.rate === null}
                     onChange={(e) => handleKrwChange(e.target.value)}
                     aria-label="원화 금액"
-                    className="w-full bg-transparent text-sm font-mono font-medium text-[#1C1917] tabular-nums focus:outline-none"
+                    className="w-full bg-transparent text-sm font-mono font-medium text-[#1C1917] tabular-nums focus:outline-none disabled:opacity-50"
                   />
                   <span className="text-xs font-mono text-stone-500 ml-1.5 shrink-0">KRW</span>
                 </div>

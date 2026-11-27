@@ -10,6 +10,18 @@ import type {
   ChartTimeframe,
   MarketRegionFilter,
 } from './types/market.ts';
+import { parseBriefingCsv } from './utils/csvMarketParser.ts';
+
+// 구글 시트 공개 CSV URL을 사용하려면 아래 기본 URL을 교체하거나 ?csv=<URL> 쿼리를 전달하세요.
+const DEFAULT_CSV_URL = '/assets/aistudio/daily_market_briefing_fixed_-_data_6b05c25b.csv';
+
+function resolveCsvEndpoint(bypassCache: boolean): string {
+  const params = new URLSearchParams(window.location.search);
+  const baseUrl = params.get('csv')?.trim() || DEFAULT_CSV_URL;
+  if (!bypassCache) return baseUrl;
+  const separator = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${separator}t=${Date.now()}`;
+}
 
 export default function App() {
   const [data, setData] = useState<BriefingPayload | null>(null);
@@ -28,17 +40,20 @@ export default function App() {
       }
       setError(null);
 
-      const endpoint = forceRefresh ? '/api/briefing?refresh=1' : '/api/briefing';
-      const response = await fetch(endpoint);
+      const csvUrl = resolveCsvEndpoint(forceRefresh);
+      const response = await fetch(csvUrl, {
+        cache: 'no-store',
+      });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      const payload = (await response.json()) as BriefingPayload;
+      const csvText = await response.text();
+      const payload = parseBriefingCsv(csvText);
       setData(payload);
     } catch (err) {
       setError(
         err instanceof Error
-          ? '시황 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
+          ? `시황 CSV 데이터를 불러오지 못했습니다. (${err.message})`
           : '알 수 없는 오류가 발생했습니다.',
       );
     } finally {
@@ -110,7 +125,7 @@ export default function App() {
           <div>
             <span className="font-serif font-semibold text-[#1C1917]">서울마켓브리프</span>
             <span className="mx-2" aria-hidden="true">·</span>
-            <span>한국거래소 · 미 증시 및 국채 · 하나은행 고시 · 네이버 경제 헤드라인</span>
+            <span>공개 시황 CSV 데이터 기반 일일 브리핑</span>
           </div>
           <div className="flex items-center gap-5">
             <a href="#indices" className="hover:text-[#1C1917] transition-colors">

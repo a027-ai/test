@@ -36,21 +36,29 @@ export function HeroMasthead({
   const us10y = data.bonds.items.find((b) => b.id === 'US10Y');
   const fx = data.fx;
 
-  const updatedTime = new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(data.fetchedAt));
+  const kospiSummary =
+    kospi && kospi.price !== null
+      ? `코스피 ${formatNumber(kospi.price, 2)}${
+          kospi.changePercent !== null ? ` (${formatSignedPercent(kospi.changePercent)})` : ''
+        }`
+      : '코스피 데이터 대기';
 
-  const kospiSummary = kospi
-    ? `코스피 ${formatNumber(kospi.price, 2)} (${formatSignedPercent(kospi.changePercent)})`
-    : '국내 주요지수';
-  const sp500Summary = sp500
-    ? `S&P 500 ${formatNumber(sp500.price, 2)} (${formatSignedPercent(sp500.changePercent)})`
-    : '미국 주요지수';
-  const bondSummary = us10y ? `미 국채 10년물 ${us10y.yield.toFixed(3)}%` : '미 국채 금리';
-  const fxSummary = `원/달러 ${formatNumber(fx.rate, 2)}원`;
+  const sp500Summary =
+    sp500 && sp500.price !== null
+      ? `S&P 500 ${formatNumber(sp500.price, 2)}${
+          sp500.changePercent !== null ? ` (${formatSignedPercent(sp500.changePercent)})` : ''
+        }`
+      : 'S&P 500 데이터 대기';
+
+  const bondSummary =
+    us10y && us10y.yield !== null
+      ? `미 국채 10년물 ${us10y.yield.toFixed(2)}%`
+      : '미 국채 금리 데이터 대기';
+
+  const fxSummary =
+    fx.rate !== null
+      ? `원/달러 ${formatNumber(fx.rate, 2)}원`
+      : '원/달러 환율 데이터 대기';
 
   return (
     <section id="top" className="pt-8 pb-10 border-b border-[#E4E0D8]">
@@ -62,7 +70,7 @@ export function HeroMasthead({
               <span aria-hidden="true">·</span>
               <span>일일 증시 시황 브리핑</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">기준 {updatedTime} KST</span>
+              <span className="font-mono tabular-nums">기준 {data.updatedAtLabel}</span>
             </div>
 
             <h1 className="mt-3 font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.22] tracking-tight text-[#1C1917] text-balance">
