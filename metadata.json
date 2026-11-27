@@ -1,0 +1,6 @@
+{
+  "name": "서울마켓브리프 — 일일 증시 시황 브리핑",
+  "description": "국내외 주요 증시 지수(KOSPI·KOSDAQ·S&P 500·NASDAQ), 미국 국채 10년·30년물 금리, 원/달러 환율, 네이버 경제 주요 뉴스 5선을 한눈에 확인하는 일일 증시 시황 브리핑.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
